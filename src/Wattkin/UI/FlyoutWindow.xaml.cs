@@ -76,6 +76,24 @@ public partial class FlyoutWindow : Window
             }
         };
         BuildStaticSegments();
+        foreach (var (mode, text) in new[]
+                 {
+                     (WindowsPowerMode.BestEfficiency, "Efficiency"),
+                     (WindowsPowerMode.Balanced, "Balanced"),
+                     (WindowsPowerMode.BestPerformance, "Performance")
+                 })
+        {
+            var button = Segment(text, "legacyPower", mode);
+            button.Margin = new Thickness(2, 0, 2, 0);
+            button.Checked += async (_, _) =>
+            {
+                if (!_updating)
+                {
+                    await App.Current.Hardware.SetLegacyWindowsModeAsync(mode);
+                }
+            };
+            LegacyPowerPanel.Children.Add(button);
+        }
     }
 
     private void RefreshIfVisible()
@@ -192,11 +210,20 @@ public partial class FlyoutWindow : Window
         if (s.Sensors is { } sensors && (sensors.Fan1Rpm is not null || sensors.Fan2Rpm is not null))
         {
             var (rpm, max) = (sensors.Fan1Rpm ?? 0) >= (sensors.Fan2Rpm ?? 0) ? (sensors.Fan1Rpm ?? 0, settings.Fan1MaxRpm) : (sensors.Fan2Rpm ?? 0, settings.Fan2MaxRpm);
-            FanBar.Set(rpm / (double)Math.Max(max ?? 0, MinimumFanMax), rpm > 0 ? $"{rpm:N0} rpm" : "Off");
+            var text = app.Hardware.LegacyGt62vr
+                ? Fmt.Join(sensors.Fan1Rpm is { } cpuRpm ? $"CPU {cpuRpm:N0} RPM" : null,
+                    sensors.Fan2Rpm is { } gpuRpm ? $"GPU {gpuRpm:N0} RPM" : null)
+                : rpm > 0 ? $"{rpm:N0} rpm" : "Off";
+            FanBar.Set(rpm / (double)Math.Max(max ?? 0, MinimumFanMax), text);
         }
         else
         {
-            FanBar.Set(null, Elevation.IsElevated ? "—" : "Needs administrator");
+            FanBar.Set(null, app.Hardware.LegacyGt62vr ? "WMI RPM unavailable" : Elevation.IsElevated ? "—" : "Needs administrator");
+        }
+
+        if (app.Hardware.LegacyGt62vr)
+        {
+            RefreshLegacyPower(app.Hardware);
         }
 
         var mem = s.Memory;
@@ -405,6 +432,25 @@ public partial class FlyoutWindow : Window
             FirmwareGpuSwitch.ShutDownToApply();
         }
     }
+    private void RefreshLegacyPower(HardwareService hardware)
+    {
+        var previous = _updating;
+        _updating = true;
+        try
+        {
+            var selected = hardware.LegacyWindowsMode;
+            foreach (RadioButton button in LegacyPowerPanel.Children)
+            {
+                button.IsChecked = (WindowsPowerMode)button.Tag == selected;
+                button.IsEnabled = hardware.ControlsHardware && selected != WindowsPowerMode.Unchanged;
+            }
+        }
+        finally
+        {
+            _updating = previous;
+        }
+    }
+
     private void RefreshControls()
     {
         var app = App.Current;
@@ -413,6 +459,14 @@ public partial class FlyoutWindow : Window
         _updating = true;
         try
         {
+            var legacy = app.Hardware.LegacyGt62vr;
+            FirmwareProfiles.Visibility = legacy ? Visibility.Collapsed : Visibility.Visible;
+            LegacyPowerSection.Visibility = legacy ? Visibility.Visible : Visibility.Collapsed;
+            if (legacy)
+            {
+                RefreshLegacyPower(app.Hardware);
+            }
+
             var key = string.Join("|", settings.Profiles.Select(p => p.Name));
             if (key != _profilesKey)
             {
@@ -570,12 +624,13 @@ public partial class FlyoutWindow : Window
 
     private void ShowBanner(HardwareState state)
     {
-        (string? text, _bannerAction) = (Elevation.IsElevated, state) switch
+        (string? text, _bannerAction) = (App.Current.Hardware.LegacyGt62vr, Elevation.IsElevated, state) switch
         {
-            (false, _) => ("Monitoring works now. Battery limits, profiles, fans and keyboard need administrator rights.", BannerAction.Elevate),
-            (_, { MsiSoftwareRunning: true }) => ("MSI Center is still running and can overwrite these settings. Close or uninstall it.", BannerAction.ShowMsiHelp),
+            (true, _, _) => ("GT62VR compatibility mode. Fan RPM uses the local MSI WMI class. Firmware controls are unavailable.", BannerAction.None),
+            (_, false, _) => ("Monitoring works now. Battery limits, profiles, fans and keyboard need administrator rights.", BannerAction.Elevate),
+            (_, _, { MsiSoftwareRunning: true }) => ("MSI Center is still running and can overwrite these settings. Close or uninstall it.", BannerAction.ShowMsiHelp),
             // Hardware controls are off: a one-click report is what someone needs to help.
-            (_, { Problem: { } problem, CanWrite: false }) => (problem, BannerAction.SaveReport),
+            (_, _, { Problem: { } problem, CanWrite: false }) => (problem, BannerAction.SaveReport),
             _ => ((string?)null, BannerAction.None),
         };
 

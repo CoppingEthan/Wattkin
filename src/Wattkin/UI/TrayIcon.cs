@@ -189,7 +189,7 @@ internal sealed class TrayIcon : IDisposable
         var app = App.Current;
         _menu = new ContextMenu();
 
-        var profiles = new MenuItem { Header = "Profile" };
+        var profiles = new MenuItem { Header = "Profile", IsEnabled = !app.Hardware.LegacyGt62vr };
         foreach (var profile in app.Store.Current.Profiles)
         {
             var item = new MenuItem { Header = profile.Name, IsCheckable = true, IsChecked = profile.Name == app.Store.Current.ActiveProfile };
@@ -198,7 +198,7 @@ internal sealed class TrayIcon : IDisposable
             profiles.Items.Add(item);
         }
 
-        var limits = new MenuItem { Header = "Charge limit", IsEnabled = !app.Hardware.IsCalibrating };
+        var limits = new MenuItem { Header = "Charge limit", IsEnabled = !app.Hardware.LegacyGt62vr && !app.Hardware.IsCalibrating };
         foreach (var limit in new[] { 50, 60, 70, 80, 90, 100 })
         {
             var item = new MenuItem { Header = $"{limit}%", IsCheckable = true, IsChecked = app.Store.Current.ChargeLimit == limit && app.Store.Current.ChargeResumeBelow is null };

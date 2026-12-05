@@ -121,6 +121,29 @@ public sealed partial class HardwareService : IDisposable
 
     public HardwareState State { get; private set; }
 
+    public bool LegacyGt62vr { get; } = LegacyGt62vrSensors.IsSupportedModel();
+
+    public WindowsPowerMode LegacyWindowsMode => _monitor.Latest?.Power.OnAc is { } onAc
+        ? WindowsPower.GetMode(onAc)
+        : WindowsPowerMode.Unchanged;
+
+    public Task SetLegacyWindowsModeAsync(WindowsPowerMode mode) => Task.Run(() =>
+    {
+        if (!LegacyGt62vr || !_controls || _disposed || _monitor.Latest?.Power.OnAc is not { } onAc
+            || WindowsPower.GetMode(onAc) == WindowsPowerMode.Unchanged
+            || mode is not (WindowsPowerMode.BestEfficiency or WindowsPowerMode.Balanced or WindowsPowerMode.BestPerformance))
+        {
+            return;
+        }
+
+        _store.Update(settings => WindowsPower.SetMode(mode, onAc, settings));
+        StateChanged?.Invoke();
+        if (WindowsPower.GetMode(onAc) != mode)
+        {
+            Osd?.Invoke("Windows could not apply that power mode.");
+        }
+    });
+
     /// <summary>False in a copy that runs alongside the owner (screenshots, measurements): it only reads.</summary>
     public bool ControlsHardware => _controls;
 
@@ -136,6 +159,15 @@ public sealed partial class HardwareService : IDisposable
 
     public void Initialize()
     {
+        if (LegacyGt62vr)
+        {
+            _monitor.Sensors = LegacyGt62vrSensors.Open();
+            State = HardwareState.Initial("GT62VR legacy WMI fan monitoring");
+            _monitor.Poke();
+            StateChanged?.Invoke();
+            return;
+        }
+
         _msiRunning = MsiProcesses.Any(n => Process.GetProcessesByName(n).Length > 0);
         if (_controls && WindowsPower.HasLegacyKeys(_store.Current))
         {
@@ -527,7 +559,7 @@ public sealed partial class HardwareService : IDisposable
     /// </summary>
     private void ApplyProfile(string? name, ProfileScope scope, bool announce)
     {
-        if (!_controls)
+        if (!_controls || LegacyGt62vr)
         {
             return; // changes EC and Windows settings
         }

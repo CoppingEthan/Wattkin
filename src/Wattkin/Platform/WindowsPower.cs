@@ -256,6 +256,12 @@ public static class WindowsPower
             PowrProf.PowerSetActiveScheme(IntPtr.Zero, active);
         }
 
+        settings.OriginalPowerSettings.Clear();
+        RestoreOriginalModes(settings);
+    }
+
+    public static void RestoreOriginalModes(AppSettings settings)
+    {
         foreach (var (key, guid) in settings.OriginalPowerModes)
         {
             if (guid != BestEfficiency && guid != Balanced && guid != BestPerformance)
@@ -280,7 +286,6 @@ public static class WindowsPower
             }
         }
 
-        settings.OriginalPowerSettings.Clear();
         settings.OriginalPowerModes.Clear();
     }
 
