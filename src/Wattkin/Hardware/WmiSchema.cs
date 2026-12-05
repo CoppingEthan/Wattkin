@@ -20,9 +20,23 @@ public static class WmiSchema
     public const string AcpiClass = "Wattkin_MsiAcpi";
     public const string PackageClass = "Wattkin_MsiPackage32";
     public const string EventClass = "Wattkin_MsiEvent";
+    internal const string LegacyApClass = "Wattkin_MsiLegacyAp";
 
     /// <summary>Changes whenever the text below does, so an older registration is replaced.</summary>
     private const string Version = "Wattkin MSI interface v1";
+    private const string LegacyVersion = "Wattkin MSI legacy tachometers v1";
+
+    private const string LegacyMof = $$"""
+        #pragma namespace("\\\\.\\root\\WMI")
+
+        [WMI, dynamic: ToInstance, provider("WmiProv"), Locale("MS\\0x409"), Description("{{LegacyVersion}}"), guid("{A1753D7C-B621-DE4A-B41A-55716A0ECE7A}")]
+        class {{LegacyApClass}}
+        {
+            [key, read] string InstanceName;
+            [read] boolean Active;
+            [WmiDataId(1), read] uint8 ApByte;
+        };
+        """;
 
     private const string Mof = $$"""
         #pragma namespace("\\\\.\\root\\WMI")
@@ -59,19 +73,25 @@ public static class WmiSchema
         """;
 
     /// <summary>True when this version of Wattkin's classes is in the WMI repository.</summary>
-    public static bool IsRegistered()
+    public static bool IsRegistered() => IsRegistered(AcpiClass, Version);
+
+    private static bool IsRegistered(string className, string version)
     {
         try
         {
-            using var acpi = new ManagementClass(@"root\WMI", AcpiClass, null);
+            using var acpi = new ManagementClass(@"root\WMI", className, null);
             acpi.Get();
-            return acpi.Qualifiers["Description"].Value as string == Version;
+            return acpi.Qualifiers["Description"].Value as string == version;
         }
         catch (ManagementException)
         {
             return false;
         }
     }
+
+    internal static string? EnsureLegacyApRegistered() => IsRegistered(LegacyApClass, LegacyVersion)
+        ? null
+        : Compile(LegacyMof);
 
     /// <summary>Registers the classes when they're missing or out of date. Needs administrator rights. Returns an error, or null.</summary>
     public static string? EnsureRegistered()
@@ -104,7 +124,7 @@ public static class WmiSchema
     /// <summary>Removes Wattkin's classes (uninstall). MSI's own classes, if any, are left alone.</summary>
     public static void Remove()
     {
-        foreach (var name in new[] { AcpiClass, EventClass, PackageClass })
+        foreach (var name in new[] { AcpiClass, EventClass, PackageClass, LegacyApClass })
         {
             try
             {

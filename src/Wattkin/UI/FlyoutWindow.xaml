@@ -98,9 +98,15 @@
         <!-- Controls: every choice fills the card's width -->
         <Border x:Name="ControlsCard" Style="{StaticResource Lc.Card}">
             <StackPanel>
-                <TextBlock Text="Profile" Style="{StaticResource Lc.Label}" Margin="0,0,0,6" />
-                <UniformGrid x:Name="ProfilePanel" Rows="1" Margin="-2,0,-2,6" />
-                <TextBlock x:Name="ProfileDetails" Style="{StaticResource Lc.Hint}" Margin="0,0,0,12" />
+                <StackPanel x:Name="FirmwareProfiles">
+                    <TextBlock Text="Profile" Style="{StaticResource Lc.Label}" Margin="0,0,0,6" />
+                    <UniformGrid x:Name="ProfilePanel" Rows="1" Margin="-2,0,-2,6" />
+                    <TextBlock x:Name="ProfileDetails" Style="{StaticResource Lc.Hint}" Margin="0,0,0,12" />
+                </StackPanel>
+                <StackPanel x:Name="LegacyPowerSection" Visibility="Collapsed" Margin="0,0,0,12">
+                    <TextBlock Text="Windows power mode" Style="{StaticResource Lc.Label}" Margin="0,0,0,6" />
+                    <UniformGrid x:Name="LegacyPowerPanel" Rows="1" Margin="-2,0,-2,0" />
+                </StackPanel>
 
                 <TextBlock Text="Charge limit" Style="{StaticResource Lc.Label}" Margin="0,0,0,6" />
                 <Grid x:Name="LimitPanel" Margin="-2,0,-2,4" />

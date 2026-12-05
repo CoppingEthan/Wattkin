@@ -138,6 +138,12 @@ internal static class Installation
     /// </summary>
     public static void PutBack()
     {
+        if (DataFolders.Portable && global::Wattkin.Hardware.LegacyGt62vrSensors.IsSupportedModel())
+        {
+            Step("restore Windows power modes", () => new SettingsStore().Update(WindowsPower.RestoreOriginalModes));
+            return;
+        }
+
         Step("restore Windows settings", () =>
         {
             new SettingsStore().Update(WindowsPower.RestoreOriginals);
