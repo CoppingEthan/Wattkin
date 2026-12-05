@@ -156,6 +156,7 @@ internal sealed class MysticLight : IDisposable
     }
 
     /// <summary>MSIKLM zone RGB commands with the buffer length declared by the Windows HID collection.</summary>
+    /// <remarks>Protocol reference: https://github.com/Gibtnix/MSIKLM.</remarks>
     internal static byte[][] PacketSteelSeriesZones(int level, LightColor color)
     {
         var scale = Math.Clamp(level, 0, MaxLevel);

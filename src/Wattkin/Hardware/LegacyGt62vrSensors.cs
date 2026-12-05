@@ -8,7 +8,7 @@ namespace Wattkin.Hardware;
 /// <summary>Read the four verified MSI WMI1 tachometer instances on the GT62VR 6RE.</summary>
 internal sealed class LegacyGt62vrSensors(Func<int, byte?> read) : IEcSensorSource
 {
-    private const string PathPrefix = """root\WMI:ThermalBench_MsiAp.InstanceName="ACPI\\PNP0C14\\0_""";
+    private const string PathPrefix = $$"""root\WMI:{{WmiSchema.LegacyApClass}}.InstanceName="ACPI\\PNP0C14\\0_""";
 
     internal static bool Matches(string? manufacturer, string? model, string? board, string? bios) =>
         manufacturer?.Contains("Micro-Star", StringComparison.OrdinalIgnoreCase) == true

@@ -162,8 +162,13 @@ public sealed partial class HardwareService : IDisposable
         if (LegacyGt62vr)
         {
             InitializeKeyboardLight();
+            var schemaError = _controls ? WmiSchema.EnsureLegacyApRegistered() : null;
+            if (schemaError is not null)
+            {
+                Log.Warn($"Couldn't register the GT62VR fan sensor interface: {schemaError}");
+            }
             _monitor.Sensors = LegacyGt62vrSensors.Open();
-            State = HardwareState.Initial("GT62VR legacy WMI fan monitoring");
+            State = HardwareState.Initial(schemaError is null ? "GT62VR legacy WMI fan monitoring" : "GT62VR fan monitoring unavailable");
             _monitor.Poke();
             StateChanged?.Invoke();
             return;

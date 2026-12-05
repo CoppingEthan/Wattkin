@@ -86,6 +86,7 @@ You don't need MSI Center, and you never need to install it. If it's already on 
 | MSI Prestige 13 AI Evo A1MG | Working (one fan), including on a clean Windows install that never had MSI Center. Thanks to [apeto86](https://github.com/apeto86) for testing and reporting back |
 | MSI Vector 16 HX AI A2XWIG / A2XWHG | Working, with its 24-zone keyboard light in one colour and the Cooler Boost key. Thanks to [Welld1s](https://github.com/Welld1s) for the reports, the fixes and the testing |
 | MSI GP76 Leopard 11UH | Charge limit, performance modes and fans (the keyboard light is not controllable) |
+| MSI GT62VR 6RE (MS-16L2, BIOS `E16L2IMS.117`) | Read-only CPU and GPU fan RPM, Windows power modes, and SteelSeries keyboard colour and brightness over USB. Charge limits and firmware fan controls are unavailable |
 | Other recent MSI laptops, including those known to the Linux [msi-ec](https://github.com/BeardOverflow/msi-ec) project | Everything the laptop supports, after a safety check at startup |
 | Older MSI laptops, the newest MSI laptops (firmware interface version 3), and other brands | Watts, battery and system readings, without hardware controls |
 
