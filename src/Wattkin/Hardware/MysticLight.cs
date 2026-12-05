@@ -30,8 +30,12 @@ public sealed record MysticLightInfo(string Path, string Product, ushort UsagePa
     /// <summary>The 24-zone MS-1603 (Vector 16 HX AI): its own usage page and packets (<see cref="MysticLight.Packet1603"/>).</summary>
     public bool Is1603 => Path.Contains("vid_1462&pid_1603", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The report layout the protocol needs: 64-byte feature reports on MSI's usage page (0x00FF; 0xFF00 on the MS-1603).</summary>
-    public bool Usable => FeatureReportLength == MysticLight.ReportLength && UsagePage == (Is1603 ? MysticLight.UsagePage1603 : MysticLight.UsagePage);
+    public bool IsSteelSeries3Zone => Path.Contains("vid_1770&pid_ff00", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Match the HID collection layout before opening a lighting handle.</summary>
+    public bool Usable => IsSteelSeries3Zone
+        ? UsagePage == MysticLight.SteelSeriesUsagePage && FeatureReportLength == MysticLight.SteelSeriesReportLength
+        : FeatureReportLength == MysticLight.ReportLength && UsagePage == (Is1603 ? MysticLight.UsagePage1603 : MysticLight.UsagePage);
 
     /// <summary>
     /// This controller lights the keys, not the EC's register: the Stealth 15M A11UEK's 1462:1562 (seen to
@@ -72,6 +76,8 @@ internal sealed class MysticLight : IDisposable
     public const ushort UsagePage = 0x00FF;
     public const ushort UsagePage1603 = 0xFF00;
     public const int ReportLength = 64;
+    public const ushort SteelSeriesUsagePage = 0xFFA0;
+    public const int SteelSeriesReportLength = 257;
     public const int MaxLevel = 3;
 
     private const byte ReportId = 0x02;
@@ -79,7 +85,7 @@ internal sealed class MysticLight : IDisposable
     private const byte ModeSteady = 1;
 
     /// <summary>The product IDs OpenRGB drives with this protocol (MSIMysticLightControllerDetect.cpp).</summary>
-    private static readonly string[] HardwareIds = ["vid_1462&pid_1562", "vid_1462&pid_1563", "vid_1462&pid_1564", "vid_1462&pid_1603"];
+    private static readonly string[] HardwareIds = ["vid_1462&pid_1562", "vid_1462&pid_1563", "vid_1462&pid_1564", "vid_1462&pid_1603", "vid_1770&pid_ff00"];
 
     /// <summary>
     /// Off, Low, Mid, High: Low is MSI Center's lowest step, Mid its middle one, High full brightness.
@@ -149,21 +155,42 @@ internal sealed class MysticLight : IDisposable
         return (mask, data);
     }
 
+    /// <summary>MSIKLM zone RGB commands with the buffer length declared by the Windows HID collection.</summary>
+    internal static byte[][] PacketSteelSeriesZones(int level, LightColor color)
+    {
+        var scale = Math.Clamp(level, 0, MaxLevel);
+        byte Scaled(byte channel) => (byte)((channel * scale + 1) / MaxLevel);
+
+        var reports = new byte[4][];
+        for (byte zone = 1; zone <= 3; zone++)
+        {
+            byte[] command = [1, 2, 0x40, zone, Scaled(color.R), Scaled(color.G), Scaled(color.B), 0xEC];
+            reports[zone - 1] = new byte[SteelSeriesReportLength];
+            command.CopyTo(reports[zone - 1], 0);
+        }
+
+        byte[] commit = [1, 2, 0x41, 1, 0, 0, 0, 0xEC];
+        reports[3] = new byte[SteelSeriesReportLength];
+        commit.CopyTo(reports[3], 0);
+        return reports;
+    }
+
     /// <summary>
-    /// The Mystic Light controller Windows knows of, read without opening it for writing (a usable
+    /// The lighting controller Windows knows of, read without opening it for writing (a usable
     /// interface first: a device can have several); null when there's none.
     /// </summary>
-    public static MysticLightInfo? Find()
+    public static MysticLightInfo? Find(bool steelSeriesOnly = false)
     {
-        var found = Candidates().Select(Describe).OfType<MysticLightInfo>().ToList();
+        var found = Candidates().Select(Describe).OfType<MysticLightInfo>()
+            .Where(device => device.IsSteelSeries3Zone == steelSeriesOnly).ToList();
         return found.FirstOrDefault(i => i.Usable) ?? found.FirstOrDefault();
     }
 
     /// <summary>Opens the controller for writing. Null when there's none (error null) or it can't be used (error says why).</summary>
-    public static MysticLight? Open(out string? error)
+    public static MysticLight? Open(out string? error, bool steelSeriesOnly = false)
     {
         error = null;
-        if (Find() is not { } info)
+        if (Find(steelSeriesOnly) is not { } info)
         {
             return null;
         }
@@ -189,8 +216,6 @@ internal sealed class MysticLight : IDisposable
     /// <param name="log">False for auto-off's frequent switching: then only a failure is logged.</param>
     public bool Set(int level, LightColor color, bool log = true)
     {
-        var is1603 = Info.Is1603;
-        var packet = is1603 ? null : Packet(level, color);
         bool ok;
         int error;
         lock (_gate)
@@ -200,7 +225,12 @@ internal sealed class MysticLight : IDisposable
                 ok = false;
                 error = 6; // ERROR_INVALID_HANDLE
             }
-            else if (is1603)
+            else if (Info.IsSteelSeries3Zone)
+            {
+                ok = PacketSteelSeriesZones(level, color).All(report => Hid.HidD_SetFeature(_handle, report, report.Length));
+                error = ok ? 0 : Marshal.GetLastWin32Error();
+            }
+            else if (Info.Is1603)
             {
                 var (mask, data) = Packet1603(level, color);
                 // Keep the selection + write together: another thread must not interleave them.
@@ -213,7 +243,8 @@ internal sealed class MysticLight : IDisposable
             }
             else
             {
-                ok = Hid.HidD_SetFeature(_handle, packet!, packet!.Length);
+                var packet = Packet(level, color);
+                ok = Hid.HidD_SetFeature(_handle, packet, packet.Length);
                 error = ok ? 0 : Marshal.GetLastWin32Error();
             }
         }

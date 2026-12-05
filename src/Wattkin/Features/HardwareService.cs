@@ -161,6 +161,7 @@ public sealed partial class HardwareService : IDisposable
     {
         if (LegacyGt62vr)
         {
+            InitializeKeyboardLight();
             _monitor.Sensors = LegacyGt62vrSensors.Open();
             State = HardwareState.Initial("GT62VR legacy WMI fan monitoring");
             _monitor.Poke();

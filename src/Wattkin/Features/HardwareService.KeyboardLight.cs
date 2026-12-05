@@ -25,6 +25,8 @@ public sealed partial class HardwareService
     /// <summary>The keys are lit by a USB controller found at startup (<see cref="MysticLightInfo.LightsTheKeys"/>).</summary>
     private bool HasUsbKeyboardLight => _lightInfo?.LightsTheKeys(_ec is { HasKeyboardLight: true }) == true;
 
+    public bool LegacyUsbKeyboardAvailable => LegacyGt62vr && _controls && _lightInfo is { IsSteelSeries3Zone: true, Usable: true };
+
     private static LightColor KeyboardColorOf(AppSettings s) => LightColor.Parse(s.KeyboardColor) ?? LightColor.White;
 
     private static long NowMs => Environment.TickCount64;
@@ -35,13 +37,13 @@ public sealed partial class HardwareService
     /// <summary>Looks for the USB light (any copy, for display); only the copy that owns the hardware opens it.</summary>
     private void InitializeKeyboardLight()
     {
-        _lightInfo = MysticLight.Find();
+        _lightInfo = MysticLight.Find(steelSeriesOnly: LegacyGt62vr);
         if (_lightInfo is null || !_controls)
         {
             return;
         }
 
-        _light = MysticLight.Open(out var error);
+        _light = MysticLight.Open(out var error, steelSeriesOnly: LegacyGt62vr);
         if (_light is not null)
         {
             Log.Info($"Keyboard light: {_lightInfo.Product} over USB; the controller's keyboard register isn't used.");
@@ -113,7 +115,7 @@ public sealed partial class HardwareService
         }
 
         _light?.Dispose();
-        _light = MysticLight.Open(out var error);
+        _light = MysticLight.Open(out var error, steelSeriesOnly: LegacyGt62vr);
         if (_light is null)
         {
             Log.Warn($"Keyboard light: not reachable{(error is null ? "" : $" ({error})")}.");
@@ -239,8 +241,42 @@ public sealed partial class HardwareService
 
     // ---- UI, Debug page, exit -------------------------------------------------------------------------
 
+    private void SetLegacyUsbLight(int level, LightColor color)
+    {
+        if (!LegacyUsbKeyboardAvailable || level is < 0 or > MysticLight.MaxLevel)
+        {
+            return;
+        }
+
+        bool accepted;
+        lock (_lightGate)
+        {
+            accepted = SendLocked(level, color, log: true);
+            if (accepted)
+            {
+                _store.Update(s =>
+                {
+                    s.KeyboardLevel = level;
+                    s.KeyboardColor = color.Hex;
+                });
+            }
+        }
+
+        if (!accepted)
+        {
+            Osd?.Invoke("The SteelSeries keyboard did not accept the lighting change.");
+        }
+        StateChanged?.Invoke();
+    }
+
     public Task SetKeyboardLevelAsync(int level) => Task.Run(() =>
     {
+        if (LegacyGt62vr)
+        {
+            SetLegacyUsbLight(level, KeyboardColorOf(_store.Current));
+            return;
+        }
+
         WriteKeyboardLevel(level);
         SafeRefreshState();
     });
@@ -248,6 +284,12 @@ public sealed partial class HardwareService
     /// <summary>A colour for the RGB keyboard. Picking one lights the keys: at full brightness if they were off.</summary>
     public Task SetKeyboardColorAsync(LightColor color) => Task.Run(() =>
     {
+        if (LegacyGt62vr)
+        {
+            SetLegacyUsbLight(_store.Current.KeyboardLevel is > 0 and var level ? level : MysticLight.MaxLevel, color);
+            return;
+        }
+
         _store.Update(s => s.KeyboardColor = color.Hex);
         if (HasUsbKeyboardLight)
         {

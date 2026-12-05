@@ -512,10 +512,11 @@ public partial class FlyoutWindow : Window
                 button.IsEnabled = (state.CanWrite && !app.Hardware.IsCalibrating) || tag == -1;
             }
 
+            var legacyKeyboard = app.Hardware.LegacyUsbKeyboardAvailable;
             foreach (RadioButton button in KeyboardPanel.Children)
             {
-                button.IsChecked = state.KeyboardLevel == (int)button.Tag;
-                button.IsEnabled = state.CanWrite;
+                button.IsChecked = (legacyKeyboard ? settings.KeyboardLevel : state.KeyboardLevel) == (int)button.Tag;
+                button.IsEnabled = state.CanWrite || legacyKeyboard;
             }
 
             foreach (RadioButton button in ProfilePanel.Children)
@@ -525,8 +526,9 @@ public partial class FlyoutWindow : Window
 
             // Colour and the delay only where the light is over USB (auto-off is Wattkin's own there).
             var usbLight = state.Caps?.HasKeyboardColor == true;
-            KeyboardColorPanel.Visibility = AutoOffDelayHost.Visibility = usbLight ? Visibility.Visible : Visibility.Collapsed;
-            KeyboardColorPanel.IsEnabled = state.CanWrite;
+            KeyboardColorPanel.Visibility = usbLight || legacyKeyboard ? Visibility.Visible : Visibility.Collapsed;
+            AutoOffDelayHost.Visibility = usbLight ? Visibility.Visible : Visibility.Collapsed;
+            KeyboardColorPanel.IsEnabled = state.CanWrite || legacyKeyboard;
             _keyboardColors?.Show(settings.KeyboardColor);
             KeyboardTimeoutSection.Visibility = state.Caps?.HasKeyboardTimeout == true ? Visibility.Visible : Visibility.Collapsed;
             foreach (RadioButton button in KeyboardTimeoutPanel.Children)
@@ -626,7 +628,7 @@ public partial class FlyoutWindow : Window
     {
         (string? text, _bannerAction) = (App.Current.Hardware.LegacyGt62vr, Elevation.IsElevated, state) switch
         {
-            (true, _, _) => ("GT62VR compatibility mode. Fan RPM uses the local MSI WMI class. Firmware controls are unavailable.", BannerAction.None),
+            (true, _, _) => ("GT62VR compatibility mode. Fan RPM uses MSI WMI. Keyboard lighting uses the SteelSeries USB controller.", BannerAction.None),
             (_, false, _) => ("Monitoring works now. Battery limits, profiles, fans and keyboard need administrator rights.", BannerAction.Elevate),
             (_, _, { MsiSoftwareRunning: true }) => ("MSI Center is still running and can overwrite these settings. Close or uninstall it.", BannerAction.ShowMsiHelp),
             // Hardware controls are off: a one-click report is what someone needs to help.
